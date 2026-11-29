@@ -1011,8 +1011,23 @@ def build_graph(R, job, s, rng_seed):
             R['_sdf'] = SignedDistance(V, F)
         sdf = R['_sdf']
 
-        def phi(X):
-            return sdf(X) - shift
+        op = R.get('_open')
+        if op is None:
+            def phi(X):
+                return sdf(X) - shift
+        else:
+            # OPEN faces: a strut that leaves through one simply ends there, its
+            # centreline a radius inside, so its round cap is tangent to the face
+            # - no skin, no cut pore, no flat trim. The other faces keep the
+            # placement unless fuse_mm is given: the centreline then runs fuse_mm
+            # past them, into a part the lattice is built against (0 = full
+            # section at the face). fuse < r, or a strut could pass outside an
+            # open face's rim.
+            fuse = job.get('fuse_mm')
+            fuse = shift if fuse is None else min(float(fuse), 0.9 * r)
+
+            def phi(X):
+                return np.maximum(sdf(X) - fuse, r - op(X))
 
         lo, hi = V.min(0) - abs(shift), V.max(0) + abs(shift)
         if regular:
@@ -1031,7 +1046,9 @@ def build_graph(R, job, s, rng_seed):
             Vv, E = voronoi_edges(seeds, lo, hi, s)
             info['seeds'] = len(seeds)
         A, B, ends = clip_edges(Vv, E, phi)
-        if job.get('skin', True):
+        if op is not None:
+            info['open_ends'] = int(len(ends))
+        if job.get('skin', True) and op is None:
             if regular:
                 X, Nn, is_j, Es, _ = grid_net(Vf, Ff, Vn)
             else:
@@ -1128,7 +1145,7 @@ class Measure:
         self.h = self.d / P.RESOLUTION[job.get('resolution', 'medium')]
         self.organic = float(job.get('organic', 1))
         self.trim = self.near = None
-        if job['placement'] == 'flush' and R['closed']:
+        if job['placement'] == 'flush' and R['closed'] and R.get('_open') is None:
             self.trim = SignedDistance(R['V'], R['F'])
             # the trim is only evaluated near the surface; "near" is judged
             # against points no further apart than a strut, NOT the region's own
@@ -1597,7 +1614,7 @@ def write_stl(surf, path):
 
 GRAPH_KEYS = ('kind', 'cell_type', 'placement', 'flip', 'skin', 'border', 'define', 'porosity',
               'cell', 'thickness', 'regularity', 'seed', 'closed', 'organic',
-              'output', 'resolution', 'remesh', 'remesh_edge', 'orient')
+              'output', 'resolution', 'remesh', 'remesh_edge', 'orient', 'fuse_mm')
 
 FUSION_FORM_S_PER_FACE = 0.0042    # measured: 2195 faces 9.3 s ... 10097 faces 42 s
 
@@ -1614,10 +1631,23 @@ def load_region(job):
     return V, F, N
 
 
+def load_open(job):
+    """The open faces, if any, as an unsigned distance (they need not close)."""
+    m = job['mesh']
+    if not m.get('open_coords'):
+        return None
+    V = np.fromfile(m['open_coords'], dtype='<f8').reshape(-1, 3)
+    F = np.fromfile(m['open_tris'], dtype='<i4').reshape(-1, 3).astype(np.int64)
+    sd = SignedDistance(V, F)
+    return lambda X: np.abs(sd(X))
+
+
 def graph_key(job):
     m = job['mesh']
     h = hashlib.sha1()
-    for k in ('coords', 'tris'):
+    for k in ('coords', 'tris', 'open_coords', 'open_tris'):
+        if not m.get(k):
+            continue
         with open(m[k], 'rb') as fh:
             h.update(fh.read())
     h.update(json.dumps([GRAPH_VERSION] + [job.get(k) for k in GRAPH_KEYS],
@@ -1673,6 +1703,11 @@ def run(job, log=None):
     V, F, N = load_region(job)
     R = prepare(V, F, N, bool(job.get('closed')))
     R, remesh = maybe_remesh(job, R, log)
+    op = load_open(job)
+    if op is not None:
+        if job['kind'] != 'volume':
+            raise LatticeError('open faces apply to a volume lattice')
+        R['_open'] = op
     timing = {'prepare_s': time.time() - t0}
     M = Measure(job, R)
     cache = None

@@ -330,7 +330,10 @@ def region_triangles(reg):
 
 
 def region_key(reg):
-    return '|'.join(e.entityToken for e in reg['entities'])
+    key = '|'.join(e.entityToken for e in reg['entities'])
+    if reg.get('open'):
+        key += '|open|' + '|'.join(f.entityToken for f in reg['open'])
+    return key
 
 
 def write_region(reg):
@@ -354,6 +357,20 @@ def write_region(reg):
     if nrm:
         with open(paths['normals'], 'wb') as fh:
             array.array('d', nrm).tofile(fh)
+    if reg.get('open'):
+        # open faces: struts end there with round tips instead of a skin
+        oc, oi = [], []
+        for f in reg['open']:
+            c, t, _n = _calc_mesh(f.meshManager, f.body.boundingBox)
+            base = len(oc) // 3
+            oc.extend(c)
+            oi.extend(i + base for i in t)
+        paths['open_coords'] = os.path.join(WORK, tag + '_ov.bin')
+        paths['open_tris'] = os.path.join(WORK, tag + '_of.bin')
+        with open(paths['open_coords'], 'wb') as fh:
+            array.array('d', [v * CM for v in oc]).tofile(fh)
+        with open(paths['open_tris'], 'wb') as fh:
+            array.array('i', oi).tofile(fh)
     for k in [k for k, v in st.regions.items() if v.get('coords') == paths['coords']]:
         del st.regions[k]
     st.regions[key] = paths
@@ -1277,7 +1294,7 @@ TOOLTIP = ('Fill a volume with a lattice - an irregular Voronoi foam or a regula
 PANELS = ['SolidCreatePanel', 'ParaMeshModifyPanel']
 
 
-def install(app, ui, created_handler_factory):
+def _install_native(app, ui, created_handler_factory):
     old = ui.commandDefinitions.itemById(CMD_ID)
     if old:
         old.deleteMe()
@@ -1294,7 +1311,7 @@ def install(app, ui, created_handler_factory):
     return placed
 
 
-def uninstall(ui):
+def _uninstall_native(ui):
     for pid in PANELS:
         panel = ui.allToolbarPanels.itemById(pid)
         if panel:
@@ -1673,3 +1690,21 @@ DEV_COMMANDS = {
     'terminate': dev_terminate,
     'orient': dev_orient,
 }
+
+# --- PSD toolbar tab (psd_tab.py, shared by the suite) ----------------------------------- #
+
+PSD_ENTRIES = [(CMD_ID, 'surface')]
+
+
+def install(*args):
+    res = _install_native(*args)
+    import psd_tab
+    psd_tab.adopt(args[1], PSD_ENTRIES)
+    return res
+
+
+def uninstall(ui):
+    import psd_tab
+    for cid, _g in PSD_ENTRIES:
+        psd_tab.unplace(ui, cid)
+    _uninstall_native(ui)
