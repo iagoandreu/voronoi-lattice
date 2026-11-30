@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force -Path $dst | Out-Null
 $cache = Join-Path $dst '__pycache__'
 if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force }
 
-foreach ($f in @('psd_tab.py', 'Lattice.py', 'vl_core.py', 'vl_plan.py', 'vl_engine.py', 'vl_form.py', 'Lattice.manifest')) {
+foreach ($f in @('psi_tab.py', 'Lattice.py', 'vl_core.py', 'vl_plan.py', 'vl_engine.py', 'vl_form.py', 'Lattice.manifest')) {
     Copy-Item -LiteralPath (Join-Path $src $f) -Destination $dst -Force
 }
 # Copy-Item -Recurse into a directory that ALREADY holds one of the same name
