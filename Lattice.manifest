@@ -6,7 +6,7 @@
     "description": {
         "": "Lattice - an irregular Voronoi foam or a regular cubic grid - in a volume, a surface or a set of faces: inside or on the skin, flush, middle or external, sized by porosity or cell size, organic 1-10, as a Form (T-spline) body or a watertight mesh."
     },
-    "version": "0.4.0",
+    "version": "0.5.0",
     "runOnStartup": true,
     "supportedOS": "windows|mac",
     "editEnabled": true

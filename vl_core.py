@@ -47,7 +47,7 @@ WORK = os.path.join(ADDIN_DIR, 'work')
 
 CMD_ID = 'LatticeCreate'
 CMD_NAME = 'Lattice'
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 
 CM = 10.0          # internal cm -> mm
 MM = 0.1           # mm -> internal cm
@@ -60,6 +60,9 @@ KINDS = [('', '- choose -'),
 PLACES = [('flush', 'Flush - inside the surface'),
           ('middle', 'Middle - centred on the surface'),
           ('external', 'External - outside the surface')]
+ENDS = [('skin', 'Skin - struts along the surface close the cells'),
+        ('open', 'Open ends - round strut tips, no skin'),
+        ('cut', 'Cut - struts cut flat at the surface')]
 DEFINE = [('porosity', 'Porosity'), ('cell', 'Cell size')]
 # appended only: the saved cell_type is an index into this
 CELL_TYPES = [('voronoi', 'Voronoi - irregular foam'),
@@ -83,7 +86,7 @@ ALIGNS = [('diagonal', 'Opposite cell corners on the axis'),
 # readings are kept apart until it is confirmed: a 1 mm cell with 0.65 mm
 # struts, a 1 mm PORE with 0.65 mm struts (cell 1.65 mm, 72 %), a 1 mm cell at
 # 80 % (struts 0.325 mm), and the porosity sets with the cell solved.
-_CUBIC = {'cell_type': 1, 'organic': 1, 'output': 1, 'place': 0}
+_CUBIC = {'cell_type': 1, 'organic': 1, 'output': 1, 'place': 0, 'ends': 1}
 PRESETS = [
     ('custom', 'Custom', None),
     ('cubic_c1', 'Cubic - cell 1 mm, strut 0.65 mm',
@@ -113,7 +116,7 @@ REMESH = [('auto', 'Automatic - long edges or slivers'),
 
 DEFAULTS = {
     'preset': 1, 'cell_type': 1, 'orient': 0, 'align': 0, 'spin': 0.0,
-    'place': 0, 'flip': False, 'skin': True, 'border': True, 'define': 0,
+    'place': 0, 'flip': False, 'skin': True, 'ends': 0, 'border': True, 'define': 0,
     'porosity': 80.0, 'cell': 3.0, 'thickness': 0.6, 'regularity': 5, 'seed': 1,
     'resolution': 1, 'max_ktris': 1500, 'replace': True, 'hide': True,
     'preview': False, 'organic': 3, 'output': 0, 'remesh': 0, 'remesh_edge': 0.0,
@@ -140,7 +143,11 @@ def load_settings():
     s = dict(DEFAULTS)
     try:
         with open(SETTINGS, encoding='utf-8') as fh:
-            s.update(json.load(fh))
+            saved = json.load(fh)
+        s.update(saved)
+        if 'ends' not in saved:
+            # settings from before the Ends dropdown: the skin box decided it
+            s['ends'] = 0 if saved.get('skin', True) else 2
     except Exception:
         pass
     return s
@@ -410,7 +417,8 @@ def params_from(inputs, reg):
         'closed': reg['closed'],
         'placement': _drop(inputs, 'place', PLACES),
         'flip': bool(_item(inputs, 'flip').value) and not reg['closed'],
-        'skin': bool(_item(inputs, 'skin').value),
+        'ends': _drop(inputs, 'ends', ENDS),
+        'skin': _drop(inputs, 'ends', ENDS) == 'skin',
         'border': bool(_item(inputs, 'border').value),
         'define': _drop(inputs, 'define', DEFINE),
         'porosity': _item(inputs, 'porosity').value / 100.0,
@@ -488,7 +496,8 @@ def settings_from(inputs):
     return {
         'preset': idx('preset'), 'cell_type': idx('cell_type'),
         'place': idx('place'), 'flip': _item(inputs, 'flip').value,
-        'skin': _item(inputs, 'skin').value, 'border': _item(inputs, 'border').value,
+        'ends': idx('ends'), 'skin': idx('ends') == 0,
+        'border': _item(inputs, 'border').value,
         'define': idx('define'), 'porosity': _item(inputs, 'porosity').value,
         'cell': _item(inputs, 'cell').value * CM,
         'thickness': _item(inputs, 'thickness').value * CM,
@@ -615,10 +624,14 @@ def on_created(app, cmd):
                   'Middle: centred on it. External: outside, their inner side on '
                   'it. On an open surface "inside" is the back of the face.')
     gi.addBoolValueInput('flip', 'Flip side', True, '', bool(s['flip']))
-    gi.addBoolValueInput('skin', 'Skin struts', True, '', bool(s['skin']))
-    _item(inputs, 'skin').tooltip = ('Volume lattice: also run struts along the '
-                                     'surface, closing the cut cells, so no strut '
-                                     'ends loose on the skin.')
+    en = gi.addDropDownCommandInput('ends', 'Ends', tl)
+    for i, (_k, lab) in enumerate(ENDS):
+        en.listItems.add(lab, i == int(s.get('ends', 0)))
+    en.tooltip = ('How a volume lattice meets its surface. Skin: struts also run '
+                  'along the surface and close the cut cells. Open ends: no skin; '
+                  'every strut stops with a round tip tangent to the surface from '
+                  'inside, so the cells stay open. Cut: no skin, '
+                  'struts trimmed flat at the surface.')
     gi.addBoolValueInput('border', 'Border strut', True, '', bool(s['border']))
     _item(inputs, 'border').tooltip = 'Open surface: run a strut along its edges.'
 
@@ -714,7 +727,7 @@ def refresh(inputs):
     _item(inputs, 'kind').isVisible = closed
     _item(inputs, 'flip').isVisible = bool(reg) and not closed
     _item(inputs, 'border').isVisible = bool(reg) and not closed
-    _item(inputs, 'skin').isVisible = kind == 'volume'
+    _item(inputs, 'ends').isVisible = kind == 'volume'
     _item(inputs, 'whole').isVisible = bool(
         reg and (reg['faces_of_one_solid'] or reg.get('whole_ticked')))
     cell = _drop(inputs, 'define', DEFINE) == 'cell'
@@ -796,7 +809,7 @@ def describe(inputs):
 
 
 PRESET_INPUTS = ('cell_type', 'define', 'porosity', 'cell', 'thickness', 'organic',
-                 'output', 'place')
+                 'output', 'place', 'ends')
 
 
 def apply_preset(inputs, values):
@@ -1144,7 +1157,10 @@ def import_form(des, comp, tsm, name, summary, ui=None, seconds=0.0):
 def lattice_name(p, res):
     kind = 'volume' if p['kind'] == 'volume' else 'surface'
     cell = CELL_NAMES.get(p.get('cell_type', 'voronoi'), 'Voronoi')
-    return '%s %s %s %.0f%% d%.2f o%d' % (cell, kind, p['placement'],
+    where = p['placement']
+    if kind == 'volume' and p.get('ends') == 'open':
+        where = 'open-ends'
+    return '%s %s %s %.0f%% d%.2f o%d' % (cell, kind, where,
                                                res['porosity_measured'] * 100.0,
                                                p['thickness'], p.get('organic', 1))
 
@@ -1612,7 +1628,8 @@ def dev_engine_on(app, job):
     st = load_settings()
     p = dict(kind='volume' if reg['closed'] else 'surface',
              placement=PLACES[st['place']][0], flip=bool(st['flip']),
-             skin=bool(st['skin']), border=bool(st['border']),
+             ends=ENDS[int(st['ends'])][0], skin=int(st['ends']) == 0,
+             border=bool(st['border']),
              define=DEFINE[st['define']][0], porosity=st['porosity'] / 100.0,
              cell=st['cell'], thickness=st['thickness'], regularity=st['regularity'],
              seed=st['seed'], resolution=RESOLUTIONS[st['resolution']][0],

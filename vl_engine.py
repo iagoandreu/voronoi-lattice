@@ -972,6 +972,21 @@ def skin_ties(ends, Jp, sA, sB, r, s):
     return np.array(tA), np.array(tB)
 
 
+ENDS = ('skin', 'open', 'cut')
+
+
+def ends_of(job):
+    """How a volume lattice meets its surface. skin: struts along the surface
+    close the cut cells. open: no skin and no flat trim - each strut ends in a
+    round cap tangent to the surface from inside. cut: no skin, struts
+    trimmed flat at the surface. Jobs from
+    before 'ends' carry only the skin flag."""
+    e = job.get('ends')
+    if e:
+        return e
+    return 'skin' if job.get('skin', True) else 'cut'
+
+
 def build_graph(R, job, s, rng_seed):
     """Centrelines for cell size s. R is the prepared region."""
     rng = np.random.default_rng(int(rng_seed))
@@ -1048,7 +1063,7 @@ def build_graph(R, job, s, rng_seed):
         A, B, ends = clip_edges(Vv, E, phi)
         if op is not None:
             info['open_ends'] = int(len(ends))
-        if job.get('skin', True) and op is None:
+        if ends_of(job) == 'skin' and op is None:
             if regular:
                 X, Nn, is_j, Es, _ = grid_net(Vf, Ff, Vn)
             else:
@@ -1145,7 +1160,8 @@ class Measure:
         self.h = self.d / P.RESOLUTION[job.get('resolution', 'medium')]
         self.organic = float(job.get('organic', 1))
         self.trim = self.near = None
-        if job['placement'] == 'flush' and R['closed'] and R.get('_open') is None:
+        if job['placement'] == 'flush' and R['closed'] and R.get('_open') is None \
+                and ends_of(job) != 'open':
             self.trim = SignedDistance(R['V'], R['F'])
             # the trim is only evaluated near the surface; "near" is judged
             # against points no further apart than a strut, NOT the region's own
@@ -1614,7 +1630,7 @@ def write_stl(surf, path):
 
 GRAPH_KEYS = ('kind', 'cell_type', 'placement', 'flip', 'skin', 'border', 'define', 'porosity',
               'cell', 'thickness', 'regularity', 'seed', 'closed', 'organic',
-              'output', 'resolution', 'remesh', 'remesh_edge', 'orient', 'fuse_mm')
+              'output', 'resolution', 'remesh', 'remesh_edge', 'orient', 'fuse_mm', 'ends')
 
 FUSION_FORM_S_PER_FACE = 0.0042    # measured: 2195 faces 9.3 s ... 10097 faces 42 s
 
@@ -1669,6 +1685,8 @@ def validate(job):
                            'Cubic' % ct)
     if job['kind'] == 'volume' and not job.get('closed'):
         raise LatticeError('a volume lattice needs a closed region')
+    if ends_of(job) not in ENDS:
+        raise LatticeError('ends must be skin, open or cut')
     if job['placement'] not in P.PLACEMENTS:
         raise LatticeError('placement must be flush, middle or external')
     o = job.get('orient')
