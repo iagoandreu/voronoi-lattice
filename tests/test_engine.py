@@ -438,6 +438,19 @@ def test_cubic():
         check('cubic box skin=%s: watertight, one piece' % skin,
               r['mesh']['open_or_nonmanifold_edges'] == 0 and r['mesh']['components'] == 1,
               (r['mesh']['open_or_nonmanifold_edges'], r['mesh']['components']))
+    r = E.run(job('cubic_box_open', box, cell_type='cubic', thickness=0.65,
+                  define='cell', cell=1.65, ends='open', organic=1, resolution='fine'))
+    pts, _m = stl_points(os.path.join(WORK, 'cubic_box_open.stl'))
+    check('cubic box open ends: no skin struts, watertight, one piece',
+          'skin_struts' not in r['graph'] and r['mesh']['open_or_nonmanifold_edges'] == 0
+          and r['mesh']['components'] == 1,
+          (r['graph'].get('skin_struts'), r['mesh']['open_or_nonmanifold_edges'],
+           r['mesh']['components']))
+    check('cubic box open ends: round tips stay inside the box (no flat trim needed)',
+          np.abs(pts).max() < 10.0 + 0.65 / 6, round(float(np.abs(pts).max()), 4))
+    check('old jobs: skin=False without ends reads as cut, skin=True as skin',
+          E.ends_of({'skin': False}) == 'cut' and E.ends_of({'skin': True}) == 'skin'
+          and E.ends_of({}) == 'skin', None)
     g = E.run(job('cubic_graph', box, cell_type='cubic', thickness=0.65, porosity=0.8,
                   skin=False, mode='graph'))['graph']
     check('cubic graph: struts along X, Y and Z only', g['struts'] > 1000, g['struts'])

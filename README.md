@@ -81,7 +81,7 @@ Design workspace, two places (the same command):
    | **Lattice** | - choose - | Shown only for a **closed** region, and reset to *- choose -* every time you change the region. *Volume - struts fill the inside* or *Surface - struts on the skin only*. Create stays greyed out until you choose. An open region is always a surface lattice. |
    | **Placement** | Flush - inside the surface | *Flush*: struts inside, their outer side on the surface; the mesh is trimmed so nothing pokes through. *Middle*: struts centred on the surface. *External*: struts outside, their inner side on the surface. |
    | **Flip side** | off | Open region only. Swaps which side of the surface counts as inside. |
-   | **Skin struts** | on | Volume lattice only. Also runs struts along the surface, closing the cut cells. |
+   | **Ends** | Skin (Open ends with a cubic preset) | Volume lattice only. *Skin*: struts also run along the surface and close the cut cells. *Open ends*: no skin, every strut stops in a round tip tangent to the surface from inside, so the cells stay open. *Cut*: no skin, struts trimmed flat at the surface. |
    | **Border strut** | on | Open region only. Runs a strut along the surface's edges. |
 
 4. **Porosity and thickness** group:
@@ -244,7 +244,7 @@ the lattice with the rest of the part.
 | **Grid orientation** | Regular cells only. *Design X, Y, Z*: struts along the design axes, a node at the centre of the region. *Along an edge or axis*: pick a straight edge, sketch line, construction axis or cylindrical face; the grid is turned onto it with a node on that line. **Align** *Opposite cell corners on the axis* puts the cell diagonal along it - the axis runs through two opposite vertices of every cell it crosses; *A cell edge on the axis* puts one strut direction along it. **Spin about the axis** turns the grid round the axis. |
 | **Lattice** | Shown only when the region is **closed**, and reset to *choose* every time a closed region is picked, so the choice is always made on purpose. *Volume* fills the region with the lattice. *Surface* puts a Voronoi or cubic net on its skin only. An open region is always *Surface*. |
 | **Placement** | *Flush*: the struts sit inside, their outer side on the surface, and nothing pokes through (the mesh is also trimmed to the surface). *Middle*: struts centred on the surface. *External*: struts outside, their inner side on the surface. On an open surface, "inside" is the back of the face; **Flip side** swaps it. |
-| **Skin struts** | Volume lattice: also run struts along the surface, closing the cut cells, so no strut ends loose on the skin. |
+| **Ends** | Volume lattice: *Skin* runs struts along the surface and closes the cut cells; *Open ends* leaves the cells open, each strut ending in a round tip tangent to the surface from inside (the cubic presets use it); *Cut* trims the struts flat at the surface. |
 | **Border strut** | Open surface: run a strut along its edges. |
 | **Define by** | *Porosity* (the cell size is solved for it) or *Cell size* (the porosity follows, and is shown). |
 | **Strut thickness** | Strut diameter. |
