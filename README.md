@@ -354,8 +354,11 @@ the cage:
   ring's square is a hull face only if the whole hub lies behind its plane, so
   rings are pushed out along their struts until that holds. A strut too short
   for two rings gets one shared ring at its middle.
-- **Organic** moves the hub rings further out and flares them: further out means
-  broader webs.
+- **Organic** moves the hub rings further out and flares them a little: further
+  out means a broader fillet at the node. A second ring one neck length past each
+  hub ring holds the strut at its own radius, so the struts stay of
+  near-constant thickness away from the nodes (strut radius 0.30 / 0.30 / 0.32 /
+  0.36 mm at organic 1 / 4 / 7 / 10 for a 0.6 mm strut).
 
 The porosity loop measures the Catmull-Clark limit surface of the actual cage
 (two subdivision levels while iterating, three for the reported value). Measured
@@ -376,9 +379,13 @@ mesh: a Form needs the timeline.
 
 ## Organic, mesh output
 
-For the mesh output, organic is an exponential smooth union of the strut
-distances (radius 0.06 (o - 1) d), with each strut counted once, plus more
-Taubin smoothing. The porosity loop measures the volume of that very field by
+For the mesh output, organic is a smooth minimum of the strut distances that
+acts only at the junctions: a compact quadratic blend (radius 0.18 (o - 1) d)
+of each other chain that comes within that radius of the nearest one, combined
+as a 3-norm. A chain is a run of struts through degree-2 vertices, counted once,
+so a straight or gently bent strut never blends with itself and keeps its
+radius; the fillet stays at the node instead of swelling the whole strut. Then
+more Taubin smoothing. The porosity loop measures the volume of that very field by
 Monte Carlo, in the blocks near a strut (within 1.8 % of the finished mesh at
 organic 1, 0.1 % at 10). A fitted node constant cannot do this job: the overlap
 term goes from +5 to -46 across organic levels and depends on cell and strut
