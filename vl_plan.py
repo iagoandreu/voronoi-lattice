@@ -93,10 +93,10 @@ MAX_VOXELS_SLAB = 24_000_000
 
 
 def mesh_organic(level, d):
-    """ORGANIC 1..10 for the mesh output: the smooth-union radius of the strut
-    distance field (0 = struts simply intersect) and Taubin smoothing steps."""
+    """ORGANIC 1..10 for the mesh output: the reach of the smooth union at the
+    junctions (0 = struts simply intersect) and Taubin smoothing steps."""
     o = min(max(float(level), 1.0), 10.0)
-    return {'blend': 0.06 * (o - 1.0) * d, 'smooth': int(round(10 + 3 * (o - 1.0)))}
+    return {'blend': 0.18 * (o - 1.0) * d, 'smooth': int(round(10 + 3 * (o - 1.0)))}
 
 
 class PlanError(ValueError):

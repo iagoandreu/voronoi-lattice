@@ -18,9 +18,11 @@ cage: a square tube along every strut, a hub at every junction.
            until it is not
     end    a free end (degree 1) is capped with the ring's own quad
 
-ORGANIC (1..10) moves the hub rings: further from the node and flared, the limit
-surface webs the struts together like trabecular bone; close to it and with a
-second, tight ring, the struts meet nearly as cylinders do.
+ORGANIC (1..10) moves the hub rings: further from the node and slightly flared,
+the limit surface rounds the junction into a fillet; close to it, the struts meet
+nearly as cylinders do. A second ring one neck length past each hub ring holds
+the strut at its own radius, so the struts stay of near-constant thickness away
+from the nodes at every organic value.
 
 The cage is checked for being a closed 2-manifold and consistently wound before
 anything is written: Fusion answers a broken cage with no body AND a half-built
@@ -56,12 +58,17 @@ class CageError(RuntimeError):
 
 
 def organic_params(level, d):
-    """level 1..10 -> hub ring distance, hub flare, and whether to add a tight
-    second ring. Distances in mm."""
+    """level 1..10 -> hub ring distance, hub flare, and the neck: how far past
+    the hub ring the tube is back to its own size. Distances in mm.
+
+    Organic shapes the junctions only. Past the neck every tube has a ring of
+    the strut's own size, so the struts stay round and of one thickness; without
+    it a hub 2.35 d long and 1.45 wide at level 10 spread over whole struts
+    (mean radius +77 %, p95 2.8 x)."""
     o = min(max(float(level), 1.0), 10.0)
-    return {'t': (0.55 + 0.2 * (o - 1.0)) * d,
-            'flare': 1.0 + 0.05 * (o - 1.0),
-            'tight': o <= 3.0,
+    return {'t': (0.55 + 0.1 * (o - 1.0)) * d,
+            'flare': 1.0 + 0.06 * (o - 1.0),
+            'neck': (0.5 + 0.08 * (o - 1.0)) * d,
             'merge': 1.5 * d}
 
 
@@ -482,8 +489,10 @@ def _assemble(chains, hubs, t_end, inc, d, op, pushed, folded, organic, shared):
             ta = t_of(ci, 0) if (ci, 0) in inc.get(a, []) and a in hubs else 0.0
             tb = t_of(ci, 1) if (ci, 1) in inc.get(b, []) and b in hubs else 0.0
             stations = list(ch.s[1:-1])
-            if op['tight']:
-                stations += [ta + 0.3 * d, ch.S - tb - 0.3 * d]
+            if ta:
+                stations.append(ta + op['neck'])
+            if tb:
+                stations.append(ch.S - tb - op['neck'])
             stations = sorted(x for x in stations if ta + gap < x < ch.S - tb - gap)
             thin = []
             for x in stations:

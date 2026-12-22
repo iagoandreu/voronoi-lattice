@@ -1280,6 +1280,24 @@ def strut_samples(A, B, step, with_ids=False):
     return (S, sid) if with_ids else S
 
 
+def chain_ids(A, B):
+    """One id per strut as the eye sees it: segments joined end to end through
+    a point no third segment touches share it. A curved strut is a polyline,
+    and blending its own segments into each other swelled every bend."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(A)
+    _u, v = np.unique(np.vstack([A, B]).round(6), axis=0, return_inverse=True)
+    v = v.ravel()
+    deg = np.bincount(v)
+    seg = np.concatenate([np.arange(n), np.arange(n)])
+    o = np.argsort(v, kind='stable')
+    vs, ss = v[o], seg[o]
+    pair = (vs[1:] == vs[:-1]) & (deg[vs[1:]] == 2)
+    G = coo_matrix((np.ones(int(pair.sum())), (ss[:-1][pair], ss[1:][pair])), shape=(n, n))
+    return connected_components(G, directed=False)[1]
+
+
 def r_near(d):
     return 0.5 * d
 
@@ -1292,7 +1310,12 @@ class StrutField:
     itself - a union of spheres - scallops the surface by ~3 % of r between
     samples and made a strut 4 % too thin.)
 
-    blend > 0 is ORGANIC: an exponential smooth union of the strut distances.
+    blend > 0 is ORGANIC: a smooth union of the strut distances that only acts
+    where two struts come within `blend` of each other - at the junctions. Past
+    that every strut is its own exact cylinder. (An exponential union reached
+    every strut nearby and every bend of a curved one, and swelled struts into
+    beads at organic > 1.) The two-strut case is the quadratic smooth minimum,
+    min - k/4 h^2; more struts barely add to it.
     trim, if given, is a signed distance (negative inside) the field is cut to,
     so a flush lattice cannot poke through the surface it is flush with.
 
@@ -1307,6 +1330,7 @@ class StrutField:
         self.blend = float(blend)
         self.iso = ISO_BIAS * h * h / self.r if iso is None else iso
         S, self.sid = strut_samples(A, B, h, with_ids=True)
+        self.chain = chain_ids(A, B) if self.blend > 0 else None
         self.tree = cKDTree(S)
         self.AB = B - A
         self.AB2 = np.maximum(np.einsum('ij,ij->i', self.AB, self.AB), 1e-30)
@@ -1333,10 +1357,11 @@ class StrutField:
             t = np.clip(np.einsum('ij,ij->i', Xa, self.AB[seg]) / self.AB2[seg],
                         0.0, 1.0)
             E_[ok, c] = np.linalg.norm(Xa - t[:, None] * self.AB[seg], axis=1)
-            S_[ok, c] = seg
+            S_[ok, c] = seg if self.chain is None else self.chain[seg]
         if self.blend <= 0:
             return E_.min(1)
-        # each strut counted ONCE - two samples of one strut would fatten it
+        # each strut counted ONCE - two samples or two segments of one strut
+        # would fatten it
         order = np.argsort(S_, axis=1)
         S_ = np.take_along_axis(S_, order, 1)
         E_ = np.take_along_axis(E_, order, 1)
@@ -1349,8 +1374,12 @@ class StrutField:
         e0 = E_.min(1)
         fin = np.isfinite(e0)
         out = np.full(len(X), np.inf)
-        w = np.exp(-(E_[fin] - e0[fin, None]) / self.blend)
-        out[fin] = e0[fin] - self.blend * np.log(w.sum(1))
+        k = self.blend
+        x = np.clip(1.0 - (E_[fin] - e0[fin, None]) / k, 0.0, None)
+        # the other struts' terms combined as a 3-norm, not summed: a sum
+        # swelled a six-strut node into a ball. Two struts: exactly k/4 h^2
+        x4 = np.sort(x, axis=1)[:, :-1] ** 2          # drop the nearest (x = 1)
+        out[fin] = e0[fin] - 0.25 * k * ((x4 ** 3).sum(1)) ** (1.0 / 3.0)
         return out
 
     def value(self, X):
