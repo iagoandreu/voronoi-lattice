@@ -53,6 +53,10 @@ CM = 10.0          # internal cm -> mm
 MM = 0.1           # mm -> internal cm
 ATTR = 'Lattice'
 NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+# Fusion's embedded Python sets PYTHONHOME/PYTHONPATH; an external interpreter
+# inheriting them dies at startup (macOS), so launch it without them.
+EXT_ENV = {k: v for k, v in os.environ.items()
+           if not (k.startswith('PYTHON') or k == '__PYVENV_LAUNCHER__')}
 
 KINDS = [('', '- choose -'),
          ('volume', 'Volume - struts fill the inside'),
@@ -197,7 +201,7 @@ def find_python():
         try:
             r = subprocess.run(c + ['-c', 'import numpy, scipy, trimesh, pyvista'],
                                capture_output=True, timeout=90,
-                               creationflags=NO_WINDOW)
+                               creationflags=NO_WINDOW, env=EXT_ENV)
             if r.returncode == 0:
                 return c
         except Exception:
@@ -900,11 +904,11 @@ def run_engine(job, ui=None, timeout=3600):
     cmd = python_cmd() + [ENGINE, jp, op]
     if ui is None:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                           creationflags=NO_WINDOW)
+                           creationflags=NO_WINDOW, env=EXT_ENV)
         rc, tail = r.returncode, (r.stdout[-600:] + r.stderr[-600:])
     else:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                creationflags=NO_WINDOW)
+                                creationflags=NO_WINDOW, env=EXT_ENV)
         pd = ui.createProgressDialog()
         pd.isCancelButtonShown = True
         pd.show(CMD_NAME, 'Starting...', 0, 100, 0)
